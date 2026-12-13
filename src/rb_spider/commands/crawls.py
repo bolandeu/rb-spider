@@ -77,6 +77,12 @@ def show_crawl(
 def resume(
     ctx: typer.Context,
     crawl_id: int | None = typer.Argument(None, help="Номер обхода; по умолчанию — последний."),
+    max_urls: int | None = typer.Option(
+        None, "--max-urls", min=1, help="Поднять лимит URL и допарсить очередь завершённого по лимиту обхода."
+    ),
+    unlimited: bool = typer.Option(
+        False, "--unlimited", help="Снять лимит max_urls и допарсить оставшуюся очередь до конца сайта."
+    ),
     json_output: bool = output.JsonOption,
     quiet: bool = output.QuietOption,
 ) -> None:
@@ -100,7 +106,8 @@ def resume(
 
     with storage.database() as engine:
         crawl_id = storage.resolve_crawl_id(engine, crawl_id)
-        crawl_service.ensure_resumable(engine, crawl_id)
+        crawl_service.ensure_resumable(engine, crawl_id, max_urls=max_urls, unlimited=unlimited)
+        crawl_service.apply_resume_limit(engine, crawl_id, max_urls=max_urls, unlimited=unlimited)
         ask = options.proxy_question(ctx, json_output)
         result = crawl_service.run_crawl(engine, crawl_id, on_progress=progress, ask=ask)
     output.emit_success(ctx, vars(result), render_human=output.human.crawl_result)

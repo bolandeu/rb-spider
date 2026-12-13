@@ -40,30 +40,33 @@
 │                                                       lighthouse; по умолчанию pages.            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --crawl             <int>            Номер обхода; по умолчанию — последний.                     │
-│ --format            <csv|json|xlsx>  csv (с заголовком), json (массив объектов) или xlsx (нужен  │
-│                                      -o).                                                        │
-│                                      [default: csv]                                              │
-│ --output    -o      <path>           Записать в файл; без него — поток данных в stdout (без      │
-│                                      JSON-конверта).                                             │
-│ --preset            <str>            Несколько наборов за раз (export.presets: audit, links,     │
-│                                      full): -o — папка или .xlsx.                                │
-│ --issue             <str>            Только URL (pages), находки (issues) или ссылки (links)     │
-│                                      этой проверки.                                              │
-│ --status            <str>            Код ответа: 404 или класс 4xx — у URL (pages) или у цели    │
-│                                      ссылки (links).                                             │
-│ --external                           Только чужие сайты: внешние URL или ссылки на них.          │
-│ --type              <str>            Только URL этого типа (pages): html, js, css, image, pdf,   │
-│                                      other, unknown.                                             │
-│ --scheme            <str>            Только URL по этому протоколу (pages): https или http.      │
-│ --profile           <str>            Профиль настроек: встроенный, свой для всех проектов или из │
-│                                      `.spider/profiles/` (`spider profiles list`).               │
-│ --config            <path>           TOML-файл настроек поверх профиля (формат как у профиля).   │
-│ --set               KEY=VALUE        Переопределить любой ключ: `--set crawl.max_urls=500`;      │
-│                                      можно повторять.                                            │
-│ --json                               Вывод в JSON для агентов и скриптов (одна строка-конверт    │
-│                                      `{ok, ...}`).                                               │
-│ --quiet                              Печатать только основной результат, без пояснений.          │
-│ --help                               Show this message and exit.                                 │
+│ --crawl                <int>            Номер обхода; по умолчанию — последний.                  │
+│ --format               <csv|json|xlsx>  csv (с заголовком), json (массив объектов) или xlsx      │
+│                                         (нужен -o).                                              │
+│                                         [default: csv]                                           │
+│ --output       -o      <path>           Записать в файл; без него — поток данных в stdout (без   │
+│                                         JSON-конверта).                                          │
+│ --preset               <str>            Несколько наборов за раз (export.presets: audit, links,  │
+│                                         full): -o — папка или .xlsx.                             │
+│ --issue                <str>            Только URL (pages), находки (issues) или ссылки (links)  │
+│                                         этой проверки.                                           │
+│ --status               <str>            Код ответа: 404 или класс 4xx — у URL (pages) или у цели │
+│                                         ссылки (links).                                          │
+│ --external                              Только чужие сайты: внешние URL или ссылки на них.       │
+│ --type                 <str>            Только URL этого типа (pages): html, js, css, image,     │
+│                                         pdf, other, unknown.                                     │
+│ --scheme               <str>            Только URL по этому протоколу (pages): https или http.   │
+│ --breadcrumbs                           Добавить поле breadcrumbs ([{name, url}] из JSON-LD      │
+│                                         BreadcrumbList / HTML; нужен --store-html).              │
+│ --profile              <str>            Профиль настроек: встроенный, свой для всех проектов или │
+│                                         из `.spider/profiles/` (`spider profiles list`).         │
+│ --config               <path>           TOML-файл настроек поверх профиля (формат как у          │
+│                                         профиля).                                                │
+│ --set                  KEY=VALUE        Переопределить любой ключ: `--set crawl.max_urls=500`;   │
+│                                         можно повторять.                                         │
+│ --json                                  Вывод в JSON для агентов и скриптов (одна строка-конверт │
+│                                         `{ok, ...}`).                                            │
+│ --quiet                                 Печатать только основной результат, без пояснений.       │
+│ --help                                  Show this message and exit.                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 

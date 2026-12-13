@@ -3111,6 +3111,20 @@
             ]
           },
           {
+            "name": "--breadcrumbs",
+            "description": "Добавить поле breadcrumbs ([{name, url}] из JSON-LD BreadcrumbList / HTML; нужен --store-html).",
+            "metadata": [
+              {
+                "name": "x-rb-type",
+                "value": "boolean"
+              },
+              {
+                "name": "x-rb-default",
+                "value": false
+              }
+            ]
+          },
+          {
             "name": "--profile",
             "arguments": [
               {
@@ -4304,6 +4318,43 @@
             "name": "resume",
             "description": "Продолжить прерванный обход с того места, где он остановился.\n\nПосле Ctrl-C, падения, перезагрузки, `kill -9` или остановки из-за неработающего\nпрокси (`crawl.proxy_fallback = stop`): очередь восстанавливается из базы, уже сохранённые URL заново не скачиваются, потерянных нет. Настройки — те,\nс которыми обход начинался (`spider crawls show`). Так же запускается обход\nв фоне (`spider crawl --detach`).\n\nExample: spider crawls resume\nExample: spider --json crawls resume 12\n\nJSON — как у `spider crawl`: `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`.\nОбход уже завершён или ещё идёт — выход 2; прокси снова не работает — выход 5, `PROXY_UNAVAILABLE`.",
             "options": [
+              {
+                "name": "--max-urls",
+                "arguments": [
+                  {
+                    "name": "MAX_URLS",
+                    "required": true,
+                    "arity": {
+                      "maximum": 1
+                    }
+                  }
+                ],
+                "description": "Поднять лимит URL и допарсить очередь завершённого по лимиту обхода.",
+                "metadata": [
+                  {
+                    "name": "x-rb-type",
+                    "value": "int range"
+                  },
+                  {
+                    "name": "x-rb-default",
+                    "value": null
+                  }
+                ]
+              },
+              {
+                "name": "--unlimited",
+                "description": "Снять лимит max_urls и допарсить оставшуюся очередь до конца сайта.",
+                "metadata": [
+                  {
+                    "name": "x-rb-type",
+                    "value": "boolean"
+                  },
+                  {
+                    "name": "x-rb-default",
+                    "value": false
+                  }
+                ]
+              },
               {
                 "name": "--json",
                 "description": "Вывод в JSON для агентов и скриптов (одна строка-конверт `{ok, ...}`).",

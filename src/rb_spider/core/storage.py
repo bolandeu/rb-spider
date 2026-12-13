@@ -193,6 +193,14 @@ def finish_crawl(engine: sa.Engine, crawl_id: int, status: str) -> int:
         return count
 
 
+def update_crawl_settings(engine: sa.Engine, crawl_id: int, settings: dict) -> None:
+    """Persist updated crawl settings (e.g. raised/removed `crawl.max_urls`) and reopen status to `running`."""
+    with engine.begin() as conn:
+        conn.execute(
+            sa.update(crawls).where(crawls.c.id == crawl_id).values(settings=settings, status="running", finished_at=None)
+        )
+
+
 _PAGE_COLUMNS = [column.name for column in pages.columns if column.name != "id"]  # the database numbers rows
 _URL_COLUMNS = ["crawl_id", "url", "url_key", "domain_key"]
 

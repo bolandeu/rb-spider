@@ -883,13 +883,19 @@ def run_crawl(
     row, snapshot = storage.get_crawl(engine, crawl_id)
     settings = Settings.model_validate(snapshot or {})
     resume = storage.load_frontier(engine, crawl_id)
+    run_settings = settings
+    if not respider and settings.crawl.max_urls is not None:
+        stored = storage.progress(engine, crawl_id).pages
+        if stored > 0:
+            run_settings = settings.model_copy(deep=True)
+            run_settings.crawl.max_urls = max(1, settings.crawl.max_urls - stored)
     writer = storage.PageWriter(engine, crawl_id, store_html=settings.crawl.store_html)
     storage.set_pid(engine, crawl_id, os.getpid())
     started = time.monotonic()
     status = "failed"
     proxy_down = None
     try:
-        proxy_down = asyncio.run(_run(row.start_url, writer, settings, on_progress, resume, respider, ask))
+        proxy_down = asyncio.run(_run(row.start_url, writer, run_settings, on_progress, resume, respider, ask))
         status = "finished"
     except KeyboardInterrupt, ProxyUnavailable:
         status = "interrupted"
@@ -947,13 +953,48 @@ def process_alive(pid: int | None) -> bool | None:
     return True
 
 
-def ensure_resumable(engine: sa.Engine, crawl_id: int) -> None:
-    """A crawl can be continued unless it finished or its process is still at it."""
+def ensure_resumable(
+    engine: sa.Engine,
+    crawl_id: int,
+    *,
+    max_urls: int | None = None,
+    unlimited: bool = False,
+) -> None:
+    """A crawl can be continued unless it finished (without extending its limit) or its process is still at it."""
+    if max_urls is not None and unlimited:
+        raise InvalidArguments("Use either --max-urls or --unlimited, not both.")
     row, _ = storage.get_crawl(engine, crawl_id)
-    if row.status == "finished":
-        raise InvalidArguments(f"Crawl #{crawl_id} has already finished — start a new one with `spider crawl`.")
     if row.status == "running" and process_alive(storage.crawl_pid(engine, crawl_id)):
         raise InvalidArguments(f"Crawl #{crawl_id} is still running — see `spider status {crawl_id}`.")
+    if row.status == "finished":
+        if max_urls is None and not unlimited:
+            raise InvalidArguments(
+                f"Crawl #{crawl_id} has already finished — start a new one with `spider crawl` "
+                "(or pass --max-urls / --unlimited to continue fetching pending URLs)."
+            )
+        prog = storage.progress(engine, crawl_id)
+        if prog.pending == 0:
+            raise InvalidArguments(f"Crawl #{crawl_id} has no pending URLs left in the queue.")
+        if max_urls is not None and max_urls <= prog.pages:
+            raise InvalidArguments(
+                f"Crawl #{crawl_id} already has {prog.pages} pages; pass --max-urls > {prog.pages} or --unlimited."
+            )
+
+
+def apply_resume_limit(
+    engine: sa.Engine,
+    crawl_id: int,
+    *,
+    max_urls: int | None = None,
+    unlimited: bool = False,
+) -> None:
+    """Update saved `crawl.max_urls` in the crawl snapshot when resuming with `--max-urls` or `--unlimited`."""
+    if max_urls is None and not unlimited:
+        return
+    _, snapshot = storage.get_crawl(engine, crawl_id)
+    settings = Settings.model_validate(snapshot or {})
+    settings.crawl.max_urls = None if unlimited else max_urls
+    storage.update_crawl_settings(engine, crawl_id, settings.model_dump())
 
 
 def detach(crawl_id: int) -> tuple[int, Path]:

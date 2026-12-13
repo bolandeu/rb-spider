@@ -313,3 +313,96 @@ def counts(conn: sa.Connection, crawl_id: int) -> dict[str, int]:
         return {}
     return {"contains": row[1] or 0, "missing": row[0] - (row[1] or 0), "json-ld": row[2] or 0,
             "microdata": row[3] or 0, "rdfa": row[4] or 0}  # fmt: skip
+
+
+def _is_breadcrumb_type(raw_type: Any) -> bool:
+    types = raw_type if isinstance(raw_type, list) else ([raw_type] if isinstance(raw_type, str) else [])
+    for t in types:
+        if isinstance(t, str) and (t == "BreadcrumbList" or t.endswith("/BreadcrumbList") or t.endswith(":BreadcrumbList")):
+            return True
+    return False
+
+
+def _iter_jsonld_objects(obj: Any):
+    if isinstance(obj, list):
+        for item in obj:
+            yield from _iter_jsonld_objects(item)
+    elif isinstance(obj, dict):
+        yield obj
+        graph = obj.get("@graph")
+        if isinstance(graph, list):
+            yield from _iter_jsonld_objects(graph)
+
+
+def extract_breadcrumbs(html: str | bytes, page_url: str = "") -> list[dict[str, str]]:
+    """Extract ordered breadcrumbs `[{"name": ..., "url": ...}]` from JSON-LD BreadcrumbList (or HTML fallback)."""
+    from urllib.parse import urljoin
+
+    if not html:
+        return []
+    tree = LexborHTMLParser(html)
+
+    # 1. JSON-LD BreadcrumbList (preferred)
+    for script in tree.css('script[type="application/ld+json"]'):
+        raw_text = (script.text() or "").strip()
+        if not raw_text:
+            continue
+        try:
+            parsed = json.loads(raw_text)
+        except ValueError:
+            continue
+        for node in _iter_jsonld_objects(parsed):
+            if not _is_breadcrumb_type(node.get("@type")):
+                continue
+            elements = node.get("itemListElement")
+            if not isinstance(elements, list) or not elements:
+                continue
+            collected: list[tuple[int, int, str, str]] = []
+            for idx, elem in enumerate(elements):
+                if not isinstance(elem, dict):
+                    continue
+                pos_raw = elem.get("position")
+                try:
+                    pos = int(pos_raw) if pos_raw is not None else idx + 1
+                except (TypeError, ValueError):
+                    pos = idx + 1
+                item_val = elem.get("item")
+                name = str(elem.get("name") or "").strip()
+                href = ""
+                if isinstance(item_val, str):
+                    href = item_val.strip()
+                elif isinstance(item_val, dict):
+                    href = str(item_val.get("@id") or item_val.get("url") or "").strip()
+                    if not name:
+                        name = str(item_val.get("name") or "").strip()
+                if not href and isinstance(elem.get("@id"), str):
+                    href = str(elem["@id"]).strip()
+                if href and page_url:
+                    href = urljoin(page_url, href)
+                if name or href:
+                    collected.append((pos, idx, name, href))
+            if collected:
+                collected.sort(key=lambda t: (t[0], t[1]))
+                return [{"name": name, "url": href} for _, _, name, href in collected]
+
+    # 2. HTML fallback (Microdata BreadcrumbList or semantic <nav aria-label="breadcrumb">)
+    for selector in (
+        '[itemtype*="BreadcrumbList"] a[href]',
+        'nav[aria-label*="breadcrumb" i] a[href]',
+        'nav[aria-label*="хлебн" i] a[href]',
+        '.breadcrumb a[href]',
+        '.breadcrumbs a[href]',
+    ):
+        links = tree.css(selector)
+        if links:
+            out: list[dict[str, str]] = []
+            for a in links:
+                name = " ".join((a.text() or "").split()).strip()
+                href = (a.attributes.get("href") or "").strip()
+                if href and page_url:
+                    href = urljoin(page_url, href)
+                if name or href:
+                    out.append({"name": name, "url": href})
+            if out:
+                return out
+    return []

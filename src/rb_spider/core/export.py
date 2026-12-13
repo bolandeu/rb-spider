@@ -86,6 +86,7 @@ def dataset(
     external: bool = False,
     kind: str | None = None,
     scheme: str | None = None,
+    include_breadcrumbs: bool = False,
 ) -> Table:
     """A crawl's `pages`, `links` (with the target's status code) or `issues` (with rule names), filtered."""
     params: dict[str, Any] = {"crawl_id": crawl_id}
@@ -93,8 +94,13 @@ def dataset(
         raise InvalidArguments("--type filters pages, not links or issues.")
     if scheme is not None and (what != "pages" or scheme not in ("http", "https")):
         raise InvalidArguments("--scheme is http or https, and filters pages only.")
+    if include_breadcrumbs and what != "pages":
+        raise InvalidArguments("--breadcrumbs applies to pages only.")
     if what == "pages":
-        columns = [c.name for c in storage.pages.columns if c.name != "crawl_id"] + ["content_kind"]
+        base_cols = [c.name for c in storage.pages.columns if c.name != "crawl_id"]
+        columns = [*base_cols, "content_kind"]
+        if include_breadcrumbs:
+            columns.append("breadcrumbs")
         where = "p.crawl_id = :crawl_id"
         if kind is not None:
             if kind not in CONTENT_KINDS:
@@ -114,8 +120,19 @@ def dataset(
         if target_status is not None:
             clause, extra = _status_filter(target_status, "p.status_code")
             where, params = f"{where} AND {clause}", params | extra
-        select = ", ".join(f"p.{c}" for c in columns[:-1])
+        select = ", ".join(f"p.{c}" for c in base_cols)
         sql = f"SELECT {select}, {CONTENT_KIND_SQL} FROM spider_pages p WHERE {where} ORDER BY p.url"  # noqa: S608 — fixed names, bound values
+        if include_breadcrumbs:
+            url_idx = base_cols.index("url")
+
+            def _with_breadcrumbs() -> Iterator[tuple]:
+                for row in _rows(conn, sql, params):
+                    page_url = str(row[url_idx] or "")
+                    html = storage.get_html(crawl_id, page_url)
+                    crumbs = structured.extract_breadcrumbs(html, page_url) if html else []
+                    yield (*row, crumbs)
+
+            return Table(columns, _with_breadcrumbs())
     elif what == "links":
         columns = [c.name for c in storage.links.columns if c.name != "crawl_id"] + ["target_status"]
         where = "l.crawl_id = :crawl_id"

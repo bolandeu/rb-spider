@@ -113,6 +113,9 @@ def export(
         None, "--type", help="Только URL этого типа (pages): html, js, css, image, pdf, other, unknown."
     ),
     scheme: str | None = typer.Option(None, "--scheme", help="Только URL по этому протоколу (pages): https или http."),
+    breadcrumbs: bool = typer.Option(
+        False, "--breadcrumbs", help="Добавить поле breadcrumbs ([{name, url}] из JSON-LD BreadcrumbList / HTML; нужен --store-html)."
+    ),
     profile: str | None = options.ProfileOption,
     config_file: Path | None = options.ConfigFileOption,
     assignments: list[str] | None = options.SetOption,
@@ -174,8 +177,17 @@ def export(
     with storage.database() as engine:
         crawl_id = storage.resolve_crawl_id(engine, crawl_id)
         with engine.connect() as conn:
-            table = export_service.dataset(conn, crawl_id, dataset, issue=issue, target_status=target_status,
-                                           external=external, kind=kind, scheme=scheme)  # fmt: skip
+            table = export_service.dataset(
+                conn,
+                crawl_id,
+                dataset,
+                issue=issue,
+                target_status=target_status,
+                external=external,
+                kind=kind,
+                scheme=scheme,
+                include_breadcrumbs=breadcrumbs,
+            )
             if fmt is ExportFormat.xlsx:
                 assert path is not None  # noqa: S101 — checked above
                 rows = export_service.write_xlsx([(dataset, table)], path)[dataset]
