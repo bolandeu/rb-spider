@@ -83,6 +83,12 @@ def resume(
     unlimited: bool = typer.Option(
         False, "--unlimited", help="Снять лимит max_urls и допарсить оставшуюся очередь до конца сайта."
     ),
+    adaptive_rps: bool | None = typer.Option(
+        None,
+        "--adaptive-rps/--no-adaptive-rps",
+        help="Включить или выключить адаптивную скорость AIMD при продолжении обхода.",
+    ),
+    assignments: list[str] | None = options.SetOption,
     json_output: bool = output.JsonOption,
     quiet: bool = output.QuietOption,
 ) -> None:
@@ -95,6 +101,7 @@ def resume(
 
     Example: spider crawls resume
     Example: spider --json crawls resume 12
+    Example: spider crawls resume 12 --unlimited --adaptive-rps --set crawl.max_rps=15
 
     JSON — как у `spider crawl`: `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`.
     Обход уже завершён или ещё идёт — выход 2; прокси снова не работает — выход 5, `PROXY_UNAVAILABLE`.
@@ -107,7 +114,14 @@ def resume(
     with storage.database() as engine:
         crawl_id = storage.resolve_crawl_id(engine, crawl_id)
         crawl_service.ensure_resumable(engine, crawl_id, max_urls=max_urls, unlimited=unlimited)
-        crawl_service.apply_resume_limit(engine, crawl_id, max_urls=max_urls, unlimited=unlimited)
+        crawl_service.apply_resume_limit(
+            engine,
+            crawl_id,
+            max_urls=max_urls,
+            unlimited=unlimited,
+            adaptive_rps_flag=adaptive_rps,
+            assignments=assignments,
+        )
         ask = options.proxy_question(ctx, json_output)
         result = crawl_service.run_crawl(engine, crawl_id, on_progress=progress, ask=ask)
     output.emit_success(ctx, vars(result), render_human=output.human.crawl_result)

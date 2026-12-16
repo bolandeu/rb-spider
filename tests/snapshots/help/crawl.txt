@@ -70,6 +70,7 @@
  URL не записываются, а запрашиваются снова.
  Example: spider crawl https://example.com/ --profile mobile-proxy   # свой профиль с
  crawl.proxy_urls
+ Example: spider crawl https://example.com/ --adaptive-rps           # адаптивная скорость AIMD
 
  Человеку — прогресс в stderr каждые 5 с и итог. JSON:
  `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`; `status` —
@@ -84,37 +85,53 @@
 │                   нужен с --list.                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
-│ --list                 <str>                Режим списка: файл с URL (по одному в строке, # —    │
-│                                             комментарий; CSV или Excel с колонкой url / address  │
-│                                             / loc; XML sitemap) или - для stdin; обходятся       │
-│                                             только они и их редиректы (ключ crawl.mode = list).  │
-│ --profile              <str>                Профиль настроек: встроенный, свой для всех проектов │
-│                                             или из `.spider/profiles/` (`spider profiles list`). │
-│ --config               <path>               TOML-файл настроек поверх профиля (формат как у      │
-│                                             профиля).                                            │
-│ --set                  KEY=VALUE            Переопределить любой ключ: `--set                    │
-│                                             crawl.max_urls=500`; можно повторять.                │
-│ --max-urls             <int range> [x>=1]   Остановиться после стольких URL (ключ                │
-│                                             crawl.max_urls; не задан — весь сайт).               │
-│ --concurrency          <int range> [x>=1]   Сколько запросов одновременно (ключ                  │
-│                                             crawl.concurrency, по умолчанию 20).                 │
-│ --max-depth            <int range> [x>=0]   Не глубже стольких кликов от старта (ключ            │
-│                                             crawl.max_depth).                                    │
-│ --user-agent           <str>                User-Agent: пресет (googlebot, googlebot-smartphone, │
-│                                             bingbot, yandexbot, chrome) или строка               │
-│                                             (crawl.user_agent).                                  │
-│ --ignore-robots                             Не читать robots.txt, обходить всё (ключ             │
-│                                             crawl.robots = ignore).                              │
-│ --detach                                    Запустить обход в фоне и сразу вернуться; следить —  │
-│                                             `spider status`.                                     │
-│ --render               <never|always|auto>  JS-рендеринг HTML-страниц браузером: never, always   │
-│                                             или auto (ключ crawl.render, по умолчанию never).    │
-│ --store-html                                Сохранить HTML страниц сжатым рядом с базой (ключ    │
-│                                             crawl.store_html).                                   │
-│ --json                                      Вывод в JSON для агентов и скриптов (одна            │
-│                                             строка-конверт `{ok, ...}`).                         │
-│ --quiet                                     Печатать только основной результат, без пояснений.   │
-│ --verbose                                   Подробная диагностика в stderr.                      │
-│ --help                                      Show this message and exit.                          │
+│ --list                                  <str>                Режим списка: файл с URL (по одному │
+│                                                              в строке, # — комментарий; CSV или  │
+│                                                              Excel с колонкой url / address /    │
+│                                                              loc; XML sitemap) или - для stdin;  │
+│                                                              обходятся только они и их редиректы │
+│                                                              (ключ crawl.mode = list).           │
+│ --profile                               <str>                Профиль настроек: встроенный, свой  │
+│                                                              для всех проектов или из            │
+│                                                              `.spider/profiles/` (`spider        │
+│                                                              profiles list`).                    │
+│ --config                                <path>               TOML-файл настроек поверх профиля   │
+│                                                              (формат как у профиля).             │
+│ --set                                   KEY=VALUE            Переопределить любой ключ: `--set   │
+│                                                              crawl.max_urls=500`; можно          │
+│                                                              повторять.                          │
+│ --max-urls                              <int range> [x>=1]   Остановиться после стольких URL     │
+│                                                              (ключ crawl.max_urls; не задан —    │
+│                                                              весь сайт).                         │
+│ --concurrency                           <int range> [x>=1]   Сколько запросов одновременно (ключ │
+│                                                              crawl.concurrency, по умолчанию     │
+│                                                              20).                                │
+│ --max-depth                             <int range> [x>=0]   Не глубже стольких кликов от старта │
+│                                                              (ключ crawl.max_depth).             │
+│ --user-agent                            <str>                User-Agent: пресет (googlebot,      │
+│                                                              googlebot-smartphone, bingbot,      │
+│                                                              yandexbot, chrome) или строка       │
+│                                                              (crawl.user_agent).                 │
+│ --ignore-robots                                              Не читать robots.txt, обходить всё  │
+│                                                              (ключ crawl.robots = ignore).       │
+│ --detach                                                     Запустить обход в фоне и сразу      │
+│                                                              вернуться; следить — `spider        │
+│                                                              status`.                            │
+│ --render                                <never|always|auto>  JS-рендеринг HTML-страниц           │
+│                                                              браузером: never, always или auto   │
+│                                                              (ключ crawl.render, по умолчанию    │
+│                                                              never).                             │
+│ --store-html                                                 Сохранить HTML страниц сжатым рядом │
+│                                                              с базой (ключ crawl.store_html).    │
+│ --adaptive-rps     --no-adaptive-rps                         Адаптивный контроль скорости AIMD   │
+│                                                              (ключ crawl.adaptive_rps): разгон   │
+│                                                              на быстрых 200, торможение на       │
+│                                                              TTFB/429/5xx.                       │
+│ --json                                                       Вывод в JSON для агентов и скриптов │
+│                                                              (одна строка-конверт `{ok, ...}`).  │
+│ --quiet                                                      Печатать только основной результат, │
+│                                                              без пояснений.                      │
+│ --verbose                                                    Подробная диагностика в stderr.     │
+│ --help                                                       Show this message and exit.         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 

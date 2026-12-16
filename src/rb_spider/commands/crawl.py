@@ -57,6 +57,11 @@ def crawl(
     store_html: bool | None = typer.Option(
         None, "--store-html", help="Сохранить HTML страниц сжатым рядом с базой (ключ crawl.store_html)."
     ),
+    adaptive_rps: bool | None = typer.Option(
+        None,
+        "--adaptive-rps/--no-adaptive-rps",
+        help="Адаптивный контроль скорости AIMD (ключ crawl.adaptive_rps): разгон на быстрых 200, торможение на TTFB/429/5xx.",
+    ),
     json_output: bool = output.JsonOption,
     quiet: bool = output.QuietOption,
     verbose: bool = output.VerboseOption,
@@ -128,6 +133,7 @@ def crawl(
     ответа через прокси — та же проверка: прокси умер — то же; упавшие из-за него
     URL не записываются, а запрашиваются снова.
     Example: spider crawl https://example.com/ --profile mobile-proxy   # свой профиль с crawl.proxy_urls
+    Example: spider crawl https://example.com/ --adaptive-rps           # адаптивная скорость AIMD
 
     Человеку — прогресс в stderr каждые 5 с и итог. JSON:
     `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`; `status` —
@@ -149,6 +155,7 @@ def crawl(
             "crawl.user_agent": user_agent,
             "crawl.robots": "ignore" if ignore_robots else None,
             "crawl.store_html": store_html,
+            "crawl.adaptive_rps": adaptive_rps,
             "crawl.render": render.value if render else None,
         },
     )

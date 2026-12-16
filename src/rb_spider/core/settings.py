@@ -139,7 +139,21 @@ class CrawlSettings(BaseModel):
     # --- how fast
     concurrency: int = Field(20, ge=1, le=500, description="Сколько запросов к сайту выполняется одновременно.")
     max_rps: float | None = Field(
-        None, gt=0, description="Не больше стольких запросов в секунду; не задано — без ограничения.", examples=[5]
+        None, gt=0, description="Не больше стольких запросов в секунду; не задано — без ограничения (20.0 при adaptive_rps).", examples=[5]
+    )
+    adaptive_rps: bool = Field(
+        False,
+        description=(
+            "Адаптивный контроль скорости (AIMD): разгон при быстрых 200, мягкое торможение при росте p90 TTFB "
+            "или таймаутах, жёсткий сброс ×0.5 при 429/502/503/504 с учётом Retry-After и robots.txt Crawl-delay."
+        ),
+    )
+    min_rps: float = Field(1.0, gt=0, description="Нижний пол скорости при adaptive_rps (запросов в секунду).")
+    start_rps: float = Field(4.0, gt=0, description="Стартовая скорость прощупывания при adaptive_rps (запросов в секунду).")
+    target_ttfb_ms: int = Field(
+        1500,
+        ge=100,
+        description="Целевой порог p90 TTFB (мс) для adaptive_rps: выше него разгон прекращается, выше 2.5× — торможение.",
     )
     timeout_s: float = Field(20, gt=0, description="Сколько секунд ждать ответа, прежде чем считать URL неответившим.")
     http_client: Literal["impit", "curl"] = Field(

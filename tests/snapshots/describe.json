@@ -823,7 +823,7 @@
       },
       {
         "name": "crawl",
-        "description": "Обойти сайт по ссылкам (или список URL) и сохранить каждую страницу в базу обходов.\n\nОбход в ширину от стартового URL, только внутри его хоста. Редиректы не\nпроходятся автоматически: каждый шаг цепочки сохраняется как отдельная\nстраница, цель редиректа обходится следом. Коды 3xx/4xx/5xx — это данные,\nа не ошибки. robots.txt читается от имени нашего User-Agent: запрещённые URL\nне скачиваются, но попадают в отчёт, Crawl-delay соблюдается (режимы —\nключ crawl.robots). Что обходить (include/exclude, поддомены, папка, лимиты),\nскорость, заголовки и прокси — ключи раздела crawl, см. `spider config show`.\nПосле обхода сразу считаются проверки с порогами из\nраздела `thresholds` — смотреть в `spider issues`.\n\nНастройки — слоями: встроенные → глобальный конфиг → проект → `--profile` →\n`--config` → переменные `SPIDER_<РАЗДЕЛ>__<КЛЮЧ>` → флаги → `--set`. Итог\nсохраняется вместе с обходом (`spider crawls show`), проверить заранее —\n`spider config show` с теми же флагами. Проект — из `.spider/config.toml`,\nесли команда запущена в проекте, иначе хост сайта.\n\nExample: spider crawl https://example.com/\nExample: spider crawl https://example.com/ --profile googlebot --max-urls 1000\nExample: spider crawl https://example.com/ --user-agent googlebot --max-depth 3\nExample: spider crawl https://example.com/ --set 'crawl.exclude=[\"\\?sort=\"]' --set crawl.max_rps=5\nExample: spider crawl https://example.com/ --store-html   # HTML — в spider-html.sqlite рядом с базой\nExample: spider --json crawl https://example.com/\nExample: spider crawl https://spa.example/ --render always --set crawl.render_wait_ms=1000\nExample: spider crawl --list old-urls.txt              # аудит списка, например после миграции\nExample: cat urls.txt | spider crawl --list - --detach\nExample: spider crawl https://example.com/ --set sitemaps.crawl=true   # и сравнить с sitemap\n\nРежим списка (`--list`, как List mode в Screaming Frog) — аудит заданных URL\nбез перехода по ссылкам, например перед миграцией или после неё: каждый URL\nскачивается (глубина 0), редиректы (3xx, meta и HTTP Refresh) проходятся до\nконца, на какой бы хост они ни вели. «Свой сайт» для проверок — хосты из\nсписка. Список — URL построчно, CSV или Excel (.xlsx) с колонкой url / address / loc\n(выгрузка Screaming Frog или `spider export`) или XML sitemap (`<urlset>`). Результат —\nобычный обход: issues, urls, redirects, links работают.\n\nXML sitemap сайта (`sitemaps.crawl`, extra `rb-spider[sitemaps]`) читается в\nначале обхода: его URL тоже обходятся, а проверки группы Sitemaps сравнивают\nего с найденным по ссылкам — `spider sitemaps show`.\n\nJS-сайт (контент, ссылки или title появляются только после скриптов) —\n`--render always`: HTML-страницы с кодом 200 после обычного запроса ещё и\nоткрываются в браузере, SEO-данные берутся из готового DOM, а коды ответа,\nредиректы и ресурсы проверяются как обычно. Нужен `rb-spider[render]`; браузер\nнаходится сам — сборка Playwright, любой Chromium из кэша Playwright или Google\nChrome (свой путь — crawl.render_browser). Вкладок — crawl.render_tabs, ожидание\nскриптов — crawl.render_wait_ms, окно — crawl.render_viewport. Медленнее обычного\nобхода в разы. `--render auto` — рендерит первые crawl.render_auto_sample страниц\nи продолжает, только если JS на них что-то поменял. С рендерингом работают\nпроверки группы JavaScript (исходный HTML против отрендеренного, JS-редиректы,\nошибки консоли — `spider report javascript`).\n\nПрерванный обход (Ctrl-C, падение, kill -9) продолжается без потерь:\n`spider crawls resume`. Долгий обход — в фоне: `--detach`, прогресс — `spider status`.\n\nПрокси (`crawl.proxy_urls`, удобно — в профиле) несёт весь трафик к сайту:\nстраницы, robots.txt, sitemap, браузер. Перед стартом каждый адрес\nпроверяется за секунды: TCP-соединение с прокси, затем robots.txt через прокси\nи напрямую. Не работает (не оплачен, неверный пароль, модем выключен), а сайт\nнапрямую отвечает — по ключу `crawl.proxy_fallback`: `stop` (по умолчанию) —\nобход остановлен, код 5 `PROXY_UNAVAILABLE`, продолжить — `spider crawls resume`;\nв терминале spider сначала спросит, идти ли без прокси. `direct` — идти без\nпрокси. Посреди обхода после `crawl.proxy_max_failures` запросов подряд без\nответа через прокси — та же проверка: прокси умер — то же; упавшие из-за него\nURL не записываются, а запрашиваются снова.\nExample: spider crawl https://example.com/ --profile mobile-proxy   # свой профиль с crawl.proxy_urls\n\nЧеловеку — прогресс в stderr каждые 5 с и итог. JSON:\n`{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`; `status` —\nfinished | failed | interrupted; `proxy_down` — почему обход шёл без прокси\n(`direct`), иначе null. С `--detach` — сразу `{crawl_id, project,\ndetached, pid, log}`. Неверный URL, пустой или битый список, настройка — код\nвыхода 2; `--render always|auto` без Playwright — код 1, `RENDER_UNAVAILABLE`;\nпрокси не работает — код 5, `PROXY_UNAVAILABLE`.",
+        "description": "Обойти сайт по ссылкам (или список URL) и сохранить каждую страницу в базу обходов.\n\nОбход в ширину от стартового URL, только внутри его хоста. Редиректы не\nпроходятся автоматически: каждый шаг цепочки сохраняется как отдельная\nстраница, цель редиректа обходится следом. Коды 3xx/4xx/5xx — это данные,\nа не ошибки. robots.txt читается от имени нашего User-Agent: запрещённые URL\nне скачиваются, но попадают в отчёт, Crawl-delay соблюдается (режимы —\nключ crawl.robots). Что обходить (include/exclude, поддомены, папка, лимиты),\nскорость, заголовки и прокси — ключи раздела crawl, см. `spider config show`.\nПосле обхода сразу считаются проверки с порогами из\nраздела `thresholds` — смотреть в `spider issues`.\n\nНастройки — слоями: встроенные → глобальный конфиг → проект → `--profile` →\n`--config` → переменные `SPIDER_<РАЗДЕЛ>__<КЛЮЧ>` → флаги → `--set`. Итог\nсохраняется вместе с обходом (`spider crawls show`), проверить заранее —\n`spider config show` с теми же флагами. Проект — из `.spider/config.toml`,\nесли команда запущена в проекте, иначе хост сайта.\n\nExample: spider crawl https://example.com/\nExample: spider crawl https://example.com/ --profile googlebot --max-urls 1000\nExample: spider crawl https://example.com/ --user-agent googlebot --max-depth 3\nExample: spider crawl https://example.com/ --set 'crawl.exclude=[\"\\?sort=\"]' --set crawl.max_rps=5\nExample: spider crawl https://example.com/ --store-html   # HTML — в spider-html.sqlite рядом с базой\nExample: spider --json crawl https://example.com/\nExample: spider crawl https://spa.example/ --render always --set crawl.render_wait_ms=1000\nExample: spider crawl --list old-urls.txt              # аудит списка, например после миграции\nExample: cat urls.txt | spider crawl --list - --detach\nExample: spider crawl https://example.com/ --set sitemaps.crawl=true   # и сравнить с sitemap\n\nРежим списка (`--list`, как List mode в Screaming Frog) — аудит заданных URL\nбез перехода по ссылкам, например перед миграцией или после неё: каждый URL\nскачивается (глубина 0), редиректы (3xx, meta и HTTP Refresh) проходятся до\nконца, на какой бы хост они ни вели. «Свой сайт» для проверок — хосты из\nсписка. Список — URL построчно, CSV или Excel (.xlsx) с колонкой url / address / loc\n(выгрузка Screaming Frog или `spider export`) или XML sitemap (`<urlset>`). Результат —\nобычный обход: issues, urls, redirects, links работают.\n\nXML sitemap сайта (`sitemaps.crawl`, extra `rb-spider[sitemaps]`) читается в\nначале обхода: его URL тоже обходятся, а проверки группы Sitemaps сравнивают\nего с найденным по ссылкам — `spider sitemaps show`.\n\nJS-сайт (контент, ссылки или title появляются только после скриптов) —\n`--render always`: HTML-страницы с кодом 200 после обычного запроса ещё и\nоткрываются в браузере, SEO-данные берутся из готового DOM, а коды ответа,\nредиректы и ресурсы проверяются как обычно. Нужен `rb-spider[render]`; браузер\nнаходится сам — сборка Playwright, любой Chromium из кэша Playwright или Google\nChrome (свой путь — crawl.render_browser). Вкладок — crawl.render_tabs, ожидание\nскриптов — crawl.render_wait_ms, окно — crawl.render_viewport. Медленнее обычного\nобхода в разы. `--render auto` — рендерит первые crawl.render_auto_sample страниц\nи продолжает, только если JS на них что-то поменял. С рендерингом работают\nпроверки группы JavaScript (исходный HTML против отрендеренного, JS-редиректы,\nошибки консоли — `spider report javascript`).\n\nПрерванный обход (Ctrl-C, падение, kill -9) продолжается без потерь:\n`spider crawls resume`. Долгий обход — в фоне: `--detach`, прогресс — `spider status`.\n\nПрокси (`crawl.proxy_urls`, удобно — в профиле) несёт весь трафик к сайту:\nстраницы, robots.txt, sitemap, браузер. Перед стартом каждый адрес\nпроверяется за секунды: TCP-соединение с прокси, затем robots.txt через прокси\nи напрямую. Не работает (не оплачен, неверный пароль, модем выключен), а сайт\nнапрямую отвечает — по ключу `crawl.proxy_fallback`: `stop` (по умолчанию) —\nобход остановлен, код 5 `PROXY_UNAVAILABLE`, продолжить — `spider crawls resume`;\nв терминале spider сначала спросит, идти ли без прокси. `direct` — идти без\nпрокси. Посреди обхода после `crawl.proxy_max_failures` запросов подряд без\nответа через прокси — та же проверка: прокси умер — то же; упавшие из-за него\nURL не записываются, а запрашиваются снова.\nExample: spider crawl https://example.com/ --profile mobile-proxy   # свой профиль с crawl.proxy_urls\nExample: spider crawl https://example.com/ --adaptive-rps           # адаптивная скорость AIMD\n\nЧеловеку — прогресс в stderr каждые 5 с и итог. JSON:\n`{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`; `status` —\nfinished | failed | interrupted; `proxy_down` — почему обход шёл без прокси\n(`direct`), иначе null. С `--detach` — сразу `{crawl_id, project,\ndetached, pid, log}`. Неверный URL, пустой или битый список, настройка — код\nвыхода 2; `--render always|auto` без Playwright — код 1, `RENDER_UNAVAILABLE`;\nпрокси не работает — код 5, `PROXY_UNAVAILABLE`.",
         "options": [
           {
             "name": "--list",
@@ -1069,6 +1069,23 @@
           {
             "name": "--store-html",
             "description": "Сохранить HTML страниц сжатым рядом с базой (ключ crawl.store_html).",
+            "metadata": [
+              {
+                "name": "x-rb-type",
+                "value": "boolean"
+              },
+              {
+                "name": "x-rb-default",
+                "value": null
+              }
+            ]
+          },
+          {
+            "name": "--adaptive-rps",
+            "aliases": [
+              "--no-adaptive-rps"
+            ],
+            "description": "Адаптивный контроль скорости AIMD (ключ crawl.adaptive_rps): разгон на быстрых 200, торможение на TTFB/429/5xx.",
             "metadata": [
               {
                 "name": "x-rb-type",
@@ -3855,7 +3872,7 @@
       },
       {
         "name": "status",
-        "description": "Прогресс обхода и проект: сколько URL сохранено, сколько ждёт в очереди, жив ли процесс.\n\nДля обхода в фоне (`spider crawl --detach`) — основной способ следить за ним.\nДанные в базе обновляются во время обхода каждые ~2 с. Проект — если команда\nзапущена в каталоге проекта (или с `--project`), иначе null.\n\nExample: spider status\nExample: spider --json status 12\n\nJSON: `{project, path, crawl: {id, project, start_url, status, pages, pending, pid,\nalive}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс обхода (null —\nне определить, например на Windows). Статус running при `alive: false` — процесс\nумер, обход можно продолжить: `spider crawls resume <id>`.",
+        "description": "Прогресс обхода и проект: сколько URL сохранено, сколько ждёт в очереди, жив ли процесс.\n\nДля обхода в фоне (`spider crawl --detach`) — основной способ следить за ним.\nДанные в базе обновляются во время обхода каждые ~2 с. Проект — если команда\nзапущена в каталоге проекта (или с `--project`), иначе null.\n\nExample: spider status\nExample: spider --json status 12\n\nJSON: `{project, path, crawl: {id, project, start_url, status, pages, pending, pid,\nalive, current_rps, backoff_events}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс обхода (null —\nне определить, например на Windows). Статус running при `alive: false` — процесс\nумер, обход можно продолжить: `spider crawls resume <id>`.",
         "options": [
           {
             "name": "--json",
@@ -4316,7 +4333,7 @@
           },
           {
             "name": "resume",
-            "description": "Продолжить прерванный обход с того места, где он остановился.\n\nПосле Ctrl-C, падения, перезагрузки, `kill -9` или остановки из-за неработающего\nпрокси (`crawl.proxy_fallback = stop`): очередь восстанавливается из базы, уже сохранённые URL заново не скачиваются, потерянных нет. Настройки — те,\nс которыми обход начинался (`spider crawls show`). Так же запускается обход\nв фоне (`spider crawl --detach`).\n\nExample: spider crawls resume\nExample: spider --json crawls resume 12\n\nJSON — как у `spider crawl`: `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`.\nОбход уже завершён или ещё идёт — выход 2; прокси снова не работает — выход 5, `PROXY_UNAVAILABLE`.",
+            "description": "Продолжить прерванный обход с того места, где он остановился.\n\nПосле Ctrl-C, падения, перезагрузки, `kill -9` или остановки из-за неработающего\nпрокси (`crawl.proxy_fallback = stop`): очередь восстанавливается из базы, уже сохранённые URL заново не скачиваются, потерянных нет. Настройки — те,\nс которыми обход начинался (`spider crawls show`). Так же запускается обход\nв фоне (`spider crawl --detach`).\n\nExample: spider crawls resume\nExample: spider --json crawls resume 12\nExample: spider crawls resume 12 --unlimited --adaptive-rps --set crawl.max_rps=15\n\nJSON — как у `spider crawl`: `{crawl_id, project, start_url, status, pages, elapsed_s, proxy_down}`.\nОбход уже завершён или ещё идёт — выход 2; прокси снова не работает — выход 5, `PROXY_UNAVAILABLE`.",
             "options": [
               {
                 "name": "--max-urls",
@@ -4352,6 +4369,47 @@
                   {
                     "name": "x-rb-default",
                     "value": false
+                  }
+                ]
+              },
+              {
+                "name": "--adaptive-rps",
+                "aliases": [
+                  "--no-adaptive-rps"
+                ],
+                "description": "Включить или выключить адаптивную скорость AIMD при продолжении обхода.",
+                "metadata": [
+                  {
+                    "name": "x-rb-type",
+                    "value": "boolean"
+                  },
+                  {
+                    "name": "x-rb-default",
+                    "value": null
+                  }
+                ]
+              },
+              {
+                "name": "--set",
+                "arguments": [
+                  {
+                    "name": "KEY=VALUE",
+                    "required": true
+                  }
+                ],
+                "description": "Переопределить любой ключ: `--set crawl.max_urls=500`; можно повторять.",
+                "metadata": [
+                  {
+                    "name": "x-rb-type",
+                    "value": "str"
+                  },
+                  {
+                    "name": "x-rb-default",
+                    "value": null
+                  },
+                  {
+                    "name": "x-rb-multiple",
+                    "value": true
                   }
                 ]
               },

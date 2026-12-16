@@ -7,8 +7,8 @@ from pathlib import Path
 import typer
 
 from .. import output
+from ..core import adaptive_rps, services, storage
 from ..core import crawl as crawl_service
-from ..core import services, storage
 
 
 @output.guard
@@ -29,7 +29,7 @@ def status(
     Example: spider --json status 12
 
     JSON: `{project, path, crawl: {id, project, start_url, status, pages, pending, pid,
-    alive}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс обхода (null —
+    alive, current_rps, backoff_events}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс обхода (null —
     не определить, например на Windows). Статус running при `alive: false` — процесс
     умер, обход можно продолжить: `spider crawls resume <id>`.
     """
@@ -43,6 +43,7 @@ def status(
             row, _ = storage.get_crawl(engine, crawl_id)
             now = storage.progress(engine, crawl_id)
             pid = storage.crawl_pid(engine, crawl_id)
+            tel = adaptive_rps.read_telemetry(storage.db_path(), crawl_id)
             crawl = {
                 "id": row.id,
                 "project": row.project,
@@ -52,6 +53,8 @@ def status(
                 "pending": now.pending,
                 "pid": pid,
                 "alive": crawl_service.process_alive(pid) if row.status == "running" else False,
+                "current_rps": tel.get("current_rps") if tel else None,
+                "backoff_events": tel.get("backoff_events") if tel else None,
             }
     data = {"project": config.name if config else None, "path": str(root) if root else None, "crawl": crawl}
     output.emit_success(ctx, data, render_human=output.human.status_view)

@@ -48,7 +48,8 @@ from crawlee.sessions import Session
 from crawlee.storage_clients import MemoryStorageClient
 
 from ..providers import secrets
-from . import fingerprint, issues, render, sitemaps, storage
+from . import adaptive_rps, fingerprint, issues, render, sitemaps, storage
+from . import settings as settings_mod
 from .encoding import to_utf8
 from .errors import (
     AuthRequired,
@@ -333,6 +334,19 @@ async def _run(
                         urlsplit(start_url).netloc, proxies)  # fmt: skip
     auth = site_auth_header(settings)
     crawl_delay = await robots.crawl_delay(start_url) if settings.robots == "respect" else None
+    limiter = (
+        adaptive_rps.AdaptiveRpsController(
+            min_rps=settings.min_rps,
+            start_rps=settings.start_rps,
+            max_rps=settings.max_rps,
+            target_ttfb_ms=settings.target_ttfb_ms,
+            crawl_delay=crawl_delay,
+        )
+        if settings.adaptive_rps
+        else None
+    )
+    if limiter is not None:
+        adaptive_rps.write_telemetry(storage.db_path(), writer.crawl_id, limiter.snapshot())
 
     config = Configuration(log_level="WARNING")
     storage_client = MemoryStorageClient()
@@ -370,7 +384,7 @@ async def _run(
             min_concurrency=max(1, concurrency // 2),
             desired_concurrency=concurrency,
             max_concurrency=concurrency,
-            max_tasks_per_minute=requests_per_minute(settings, crawl_delay),
+            max_tasks_per_minute=float("inf") if limiter is not None else requests_per_minute(settings, crawl_delay),
         ),
         max_requests_per_crawl=settings.max_urls,
         max_request_retries=1,
@@ -392,6 +406,8 @@ async def _run(
     response_ms: dict[str, int] = {}  # answered requests -> response time, until their handler stores it
     redirect_hops: dict[str, int] = {}  # redirect targets -> steps of the chain that led to them (max_redirects)
     retried: dict[str, int] = {}  # URLs asked again after a 5xx (crawl.retries_5xx), until they are stored
+    adaptive_retried: dict[str, int] = {}  # URLs asked again once after adaptive hard backoff (429/502/503/504)
+    adaptive_pause: dict[str, float] = {}  # backoff pause_s recorded for a URL in timed_crawl
     unanswered: dict[str, int] = {}  # URLs asked again after no response (crawl.retries_no_response)
     # Response time around the client's own request: Crawlee's navigation hooks cost ~15% of a big crawl.
     client_crawl = client.crawl
@@ -436,10 +452,21 @@ async def _run(
                         await new_browser_session()
             generation = changer.generation if changer else 0
             kwargs["session"] = cookie_jar
+            if limiter is not None:
+                await limiter.acquire()
             sent = time.monotonic()
             result = await client_crawl(request, *args, **kwargs)
-            response_ms[request.url] = round((time.monotonic() - sent) * 1000)
+            elapsed_ms = round((time.monotonic() - sent) * 1000)
+            response_ms[request.url] = elapsed_ms
             status = result.http_response.status_code
+            if limiter is not None:
+                retry_after = next(
+                    (v for k, v in dict(result.http_response.headers).items() if k.lower() == "retry-after"), None
+                )
+                pause_s = limiter.record_response(status, elapsed_ms, retry_after)
+                if pause_s is not None:
+                    adaptive_pause[request.url] = pause_s
+                    adaptive_rps.write_telemetry(storage.db_path(), writer.crawl_id, limiter.snapshot())
             if kwargs.get("proxy_info"):
                 check_proxy_answer(status)
                 store_held(breaker.answered(sent))
@@ -471,9 +498,12 @@ async def _run(
 
     def progress() -> None:
         nonlocal last_progress
-        if on_progress and time.monotonic() - last_progress >= PROGRESS_EVERY_S:
+        if time.monotonic() - last_progress >= PROGRESS_EVERY_S:
             last_progress = time.monotonic()
-            on_progress(writer.count)
+            if limiter is not None:
+                adaptive_rps.write_telemetry(storage.db_path(), writer.crawl_id, limiter.snapshot())
+            if on_progress:
+                on_progress(writer.count)
 
     # limits by depth, subdomain and path (crawl.max_urls_per_depth, max_urls_per_subdomain, path_limits): counts of
     # admitted URLs — as many entries as depths, hosts and patterns, whatever the size of the site
@@ -557,12 +587,19 @@ async def _run(
         response = ctx.http_response
         body = await response.read()
         check = bool(ctx.request.user_data.get("check"))
+        pause_s = adaptive_pause.pop(ctx.request.url, None)
+        if limiter is not None and pause_s is not None and adaptive_retried.get(ctx.request.url, 0) < 1:
+            adaptive_retried[ctx.request.url] = 1
+            response_ms.pop(ctx.request.url, None)
+            queue.push_later(ctx.request.url, check, pause_s)
+            return
         if response.status_code >= 500 and retried.get(ctx.request.url, 0) < settings.retries_5xx:
             retried[ctx.request.url] = retried.get(ctx.request.url, 0) + 1  # asked again later, nothing stored yet
             response_ms.pop(ctx.request.url, None)
             queue.push(ctx.request.url, check)
             return
         retried.pop(ctx.request.url, None)
+        adaptive_retried.pop(ctx.request.url, None)
         unanswered.pop(ctx.request.url, None)
         if settings.max_page_size_kb is not None and len(body) > settings.max_page_size_kb * 1024:
             check = True  # too big to read: status, headers and size only
@@ -628,7 +665,10 @@ async def _run(
             return
         url = ctx.request.url
         response_ms.pop(url, None)
+        adaptive_pause.pop(url, None)
         redirect_hops.pop(url, None)
+        if limiter is not None:
+            limiter.record_timeout()
         detail = error if str(error) or error.__cause__ is None else error.__cause__  # Crawlee's ProxyError is empty
         page = Page.no_response(url, f"{type(error).__name__}: {detail}"[:500])
         page.onpage = {"external": not scope.internal(url), "parsed": False}
@@ -703,6 +743,8 @@ async def _run(
         store_held(breaker.release())  # the last ones before the queue ran out: not enough in a row to blame the proxy
         return proxy_down
     finally:
+        if limiter is not None:
+            adaptive_rps.write_telemetry(storage.db_path(), writer.crawl_id, limiter.snapshot())
         parser.close()
         await queue.drop()
 
@@ -987,14 +1029,27 @@ def apply_resume_limit(
     *,
     max_urls: int | None = None,
     unlimited: bool = False,
+    adaptive_rps_flag: bool | None = None,
+    assignments: list[str] | None = None,
 ) -> None:
-    """Update saved `crawl.max_urls` in the crawl snapshot when resuming with `--max-urls` or `--unlimited`."""
-    if max_urls is None and not unlimited:
+    """Update saved crawl settings (e.g. `crawl.max_urls`, `crawl.adaptive_rps`, `--set ...`) on resume."""
+    if max_urls is None and not unlimited and adaptive_rps_flag is None and not assignments:
         return
     _, snapshot = storage.get_crawl(engine, crawl_id)
-    settings = Settings.model_validate(snapshot or {})
-    settings.crawl.max_urls = None if unlimited else max_urls
-    storage.update_crawl_settings(engine, crawl_id, settings.model_dump())
+    merged = Settings.model_validate(snapshot or {}).model_dump()
+    if assignments:
+        layer = settings_mod.set_layer(assignments)
+        for section, values in layer.items():
+            if isinstance(values, dict) and isinstance(merged.get(section), dict):
+                merged[section].update(values)
+    if adaptive_rps_flag is not None:
+        merged["crawl"]["adaptive_rps"] = adaptive_rps_flag
+    if unlimited:
+        merged["crawl"]["max_urls"] = None
+    elif max_urls is not None:
+        merged["crawl"]["max_urls"] = max_urls
+    validated = Settings.model_validate(merged)
+    storage.update_crawl_settings(engine, crawl_id, validated.model_dump())
 
 
 def detach(crawl_id: int) -> tuple[int, Path]:

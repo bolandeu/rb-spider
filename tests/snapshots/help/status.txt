@@ -11,7 +11,8 @@
  Example: spider --json status 12
 
  JSON: `{project, path, crawl: {id, project, start_url, status, pages, pending, pid,
- alive}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс обхода (null —
+ alive, current_rps, backoff_events}}`; `crawl` null — обходов ещё нет. `alive` — жив ли процесс
+ обхода (null —
  не определить, например на Windows). Статус running при `alive: false` — процесс
  умер, обход можно продолжить: `spider crawls resume <id>`.
 
